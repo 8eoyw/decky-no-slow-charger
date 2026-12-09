@@ -4,6 +4,6 @@
   "flags": [],
   "publish": {
     "tags": ["power", "battery", "charger", "utility"],
-    "description": "Suppresses the repetitive SteamOS 'Slow Charger' popup dialog when using a phone charger or power bank, without touching system files or low-battery warnings."
+    "description": "Suppresses the repetitive SteamOS 'Slow Charger' popup dialog and optionally hides the battery exclamation mark icon when using a phone charger or power bank."
   }
 }

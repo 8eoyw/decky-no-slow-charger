@@ -16,11 +16,14 @@
 
 ## 这个插件做什么？
 
-- **纯内存层拦截**：运行期挂钩 `window.SystemPowerStore.ShowConnectedSlowDetails()`，完全不动 SteamOS 系统文件，也不改写 `sp.js`，系统与 Steam 客户端更新都不会坏。
+- **纯内存层拦截**：运行期挂钩 `window.SystemPowerStore.ShowConnectedSlowDetails()` 挡掉弹窗，并可选覆写 `batteryState` 界面读取器移除电池旁的慢充感叹号；完全不动 SteamOS 系统文件，也不改写 `sp.js`，系统与 Steam 客户端更新都不会坏。
+- **两个独立开关**：
+  - **关闭充电缓慢提示**（默认开启）：拦截反复弹出的警告窗口。
+  - **隐藏电池旁的感叹号（`!`）**（可选开关）：开启后将顶部状态栏与快捷菜单电池旁的慢充感叹号改回普通充电图标。
 - **不影响任何电池保护**：不动 `vpower`、不影响电量百分比、充电预估时间、**10% / 5% / 3% 低电量警告**与低电量自动关机。
-- **快捷菜单开关＋拦截计数**：在 Decky 快捷菜单随时开关（设置会持久保存、重启自动生效），并显示当前电源状态与本次已拦截弹窗次数。
-- **无痕还原**：关掉开关或移除插件会立刻还原 Steam 原生函数，免重启。
-- **自动跟随界面语言**：依 Steam 语言自动切换简体中文、繁体中文与英文界面。
+- **状态显示＋拦截计数**：设置持久保存、重启自动生效，并显示真实电源状态与本次已拦截弹窗次数。
+- **无痕还原**：关掉开关或移除插件会立刻还原 Steam 原生函数与属性，免重启。
+- **自动跟随系统语言**：依 SteamOS 系统语言自动切换简体中文、繁体中文与英文界面（即时切换系统语言也会自动更新）。
 
 ## 安装方式
 
@@ -51,7 +54,7 @@ sudo systemctl restart plugin_loader
 
 SteamOS 游戏模式下，Valve 的 `vpower` 服务会把供电状态（`Disconnected`、`Connected`、`Connected slow`）写入 `/run/vpower/ac_status`。只要 `eACState` 切换成 `Connected slow`（`3`），`window.SystemPowerStore.OnBatteryStateChanged()` 就会调用 `this.ShowConnectedSlowDetails()` 弹出警告。
 
-本插件只包装 `window.SystemPowerStore.ShowConnectedSlowDetails`，由 Decky 菜单开关决定是否拦截；负责低电量提示的 `OnBatteryLevelChange` 与底层 `vpower` 均完全不更动。
+本插件包装 `window.SystemPowerStore.ShowConnectedSlowDetails` 拦截弹窗；当开启「隐藏电池旁的感叹号（`!`）」时，则在 `batteryState` 界面 getter 里将 `eACState: 3` 映射为 `2`（影响顶部状态栏与快捷菜单电池图标）。由于低电量提示 `OnBatteryLevelChange` 直接读取原始事件 `A.eACState`，低电量警告与底层 `vpower` 均完全不更动。
 
 ## 提醒：若用原装 45W 头也常跳慢充
 

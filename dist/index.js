@@ -1,16 +1,20 @@
 (function (DFL, React) {
   "use strict";
 
-  const STORAGE_KEY = "no_slow_charger_enabled";
+  const STORAGE_KEY_POPUP = "no_slow_charger_enabled";
+  const STORAGE_KEY_ICON = "no_slow_charger_hide_icon";
 
   const STRINGS = {
     en: {
       sectionTitle: "Slow Charger Alert",
       toggleLabel: "Disable Slow Charger popup",
       toggleDesc:
-        "Blocks the repetitive Slow Charger dialog without affecting battery icon or low-battery warnings.",
+        "Blocks the repetitive Slow Charger dialog without affecting low-battery warnings.",
+      hideIconLabel: "Hide battery exclamation mark (!)",
+      hideIconDesc:
+        "Replaces the slow-charger exclamation icon next to the battery with the normal charging icon.",
       statusLabel: "Status",
-      statusActive: "Active (blocking popups)",
+      statusActive: "Active",
       statusPaused: "Paused",
       statusWaiting: "Waiting for Steam power store...",
       powerLabel: "Power",
@@ -21,11 +25,14 @@
       acUnknown: "Unknown",
       blockedLabel: "Popups blocked this session",
       timesUnit: "",
+      colon: ": ",
     },
     "zh-TW": {
       sectionTitle: "慢充提示設定",
       toggleLabel: "關閉充電緩慢提示",
       toggleDesc: "攔截「充電緩慢」彈窗，不影響電量顯示與低電量警告",
+      hideIconLabel: "隱藏電池旁的驚嘆號（!）",
+      hideIconDesc: "開啟後移除電池旁的慢充驚嘆號圖示，改顯示一般充電圖示",
       statusLabel: "狀態",
       statusActive: "已啟用攔截",
       statusPaused: "已暫停攔截",
@@ -38,11 +45,14 @@
       acUnknown: "未知",
       blockedLabel: "本次已攔截彈窗",
       timesUnit: " 次",
+      colon: "：",
     },
     "zh-CN": {
       sectionTitle: "慢充提示设置",
       toggleLabel: "关闭充电缓慢提示",
       toggleDesc: "拦截「充电缓慢」弹窗，不影响电量显示与低电量警告",
+      hideIconLabel: "隐藏电池旁的感叹号（!）",
+      hideIconDesc: "开启后移除电池旁的慢充感叹号图标，改显示普通充电图标",
       statusLabel: "状态",
       statusActive: "已启用拦截",
       statusPaused: "已暂停拦截",
@@ -55,6 +65,7 @@
       acUnknown: "未知",
       blockedLabel: "本次已拦截弹窗",
       timesUnit: " 次",
+      colon: "：",
     },
   };
 
@@ -86,40 +97,43 @@
     return "en";
   }
 
-  function loadEnabled() {
+  function loadBool(key, defaultValue) {
     try {
-      return window.localStorage.getItem(STORAGE_KEY) !== "false";
+      const v = window.localStorage.getItem(key);
+      if (v === null) return defaultValue;
+      return v === "true";
     } catch {
-      return true;
+      return defaultValue;
     }
   }
 
-  function saveEnabled(value) {
+  function saveBool(key, value) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, value ? "true" : "false");
+      window.localStorage.setItem(key, value ? "true" : "false");
     } catch {
       // ignore storage errors
     }
   }
 
-  function formatACState(state, enabled, t) {
-    if (!state) return t.acUnknown;
-    switch (state.eACState) {
+  function formatACState(rawACState, popupBlocked, t) {
+    if (typeof rawACState !== "number") return t.acUnknown;
+    switch (rawACState) {
       case 1:
         return t.acDisconnected;
       case 2:
         return t.acConnected;
       case 3:
-        return enabled ? t.acSlowBlocked : t.acSlowAllowed;
+        return popupBlocked ? t.acSlowBlocked : t.acSlowAllowed;
       default:
-        return String(state.eACState);
+        return String(rawACState);
     }
   }
 
   const index = DFL.definePlugin(() => {
     const { PanelSection, PanelSectionRow, ToggleField, quickAccessMenuClasses } = DFL;
 
-    let enabled = loadEnabled();
+    let blockPopup = loadBool(STORAGE_KEY_POPUP, true);
+    let hideIcon = loadBool(STORAGE_KEY_ICON, false);
     let blockedCount = 0;
     let patched = false;
     let retryTimer = null;
@@ -140,6 +154,7 @@
       if (!store || typeof store.ShowConnectedSlowDetails !== "function") {
         return false;
       }
+
       if (!store.__noSlowChargerOrig) {
         store.__noSlowChargerOrig = store.ShowConnectedSlowDetails;
         store.__noSlowChargerHadOwn = Object.prototype.hasOwnProperty.call(
@@ -147,14 +162,40 @@
           "ShowConnectedSlowDetails"
         );
       }
+
       store.ShowConnectedSlowDetails = function (...args) {
-        if (enabled) {
+        if (blockPopup) {
           blockedCount += 1;
           notify();
           return;
         }
         return store.__noSlowChargerOrig.apply(this, args);
       };
+
+      if (!store.__noSlowChargerOrigBatDesc) {
+        const ownDesc = Object.getOwnPropertyDescriptor(store, "batteryState");
+        const protoDesc = Object.getOwnPropertyDescriptor(
+          Object.getPrototypeOf(store),
+          "batteryState"
+        );
+        const origDesc = ownDesc || protoDesc;
+        if (origDesc && typeof origDesc.get === "function") {
+          store.__noSlowChargerOrigBatDesc = origDesc;
+          store.__noSlowChargerHadOwnBat = Boolean(ownDesc);
+          Object.defineProperty(store, "batteryState", {
+            configurable: true,
+            enumerable: false,
+            get() {
+              const state = origDesc.get.call(this);
+              if (hideIcon && state && state.eACState === 3) {
+                return Object.assign({}, state, { eACState: 2 });
+              }
+              return state;
+            },
+          });
+        }
+      }
+
       patched = true;
       notify();
       return true;
@@ -166,14 +207,29 @@
         retryTimer = null;
       }
       const store = window.SystemPowerStore;
-      if (store && store.__noSlowChargerOrig) {
-        if (store.__noSlowChargerHadOwn) {
-          store.ShowConnectedSlowDetails = store.__noSlowChargerOrig;
-        } else {
-          delete store.ShowConnectedSlowDetails;
+      if (store) {
+        if (store.__noSlowChargerOrig) {
+          if (store.__noSlowChargerHadOwn) {
+            store.ShowConnectedSlowDetails = store.__noSlowChargerOrig;
+          } else {
+            delete store.ShowConnectedSlowDetails;
+          }
+          delete store.__noSlowChargerOrig;
+          delete store.__noSlowChargerHadOwn;
         }
-        delete store.__noSlowChargerOrig;
-        delete store.__noSlowChargerHadOwn;
+        if (store.__noSlowChargerOrigBatDesc) {
+          if (store.__noSlowChargerHadOwnBat) {
+            Object.defineProperty(
+              store,
+              "batteryState",
+              store.__noSlowChargerOrigBatDesc
+            );
+          } else {
+            delete store.batteryState;
+          }
+          delete store.__noSlowChargerOrigBatDesc;
+          delete store.__noSlowChargerHadOwnBat;
+        }
       }
       patched = false;
       notify();
@@ -196,17 +252,37 @@
       React.useEffect(() => {
         const refresh = () => setTick((n) => n + 1);
         listeners.add(refresh);
+        let locUnreg = null;
+        try {
+          const cbk =
+            window.LocalizationManager &&
+            window.LocalizationManager.m_cbkTokensChanged;
+          if (cbk && typeof cbk.Register === "function") {
+            locUnreg = cbk.Register(refresh);
+          }
+        } catch {
+          // ignore if LocalizationManager callback API differs
+        }
         const timer = window.setInterval(refresh, 2000);
         return () => {
           listeners.delete(refresh);
           window.clearInterval(timer);
+          if (locUnreg && typeof locUnreg.Unregister === "function") {
+            try {
+              locUnreg.Unregister();
+            } catch {
+              // ignore
+            }
+          }
         };
       }, []);
 
       const t = STRINGS[getLocale()] || STRINGS.en;
-      const acText = formatACState(window.SystemPowerStore?.batteryState, enabled, t);
+      const store = window.SystemPowerStore;
+      const rawACState = store ? store.m_eACState : undefined;
+      const acText = formatACState(rawACState, blockPopup, t);
       const statusText = patched
-        ? enabled
+        ? blockPopup || hideIcon
           ? t.statusActive
           : t.statusPaused
         : t.statusWaiting;
@@ -220,10 +296,25 @@
           React.createElement(ToggleField, {
             label: t.toggleLabel,
             description: t.toggleDesc,
-            checked: enabled,
+            checked: blockPopup,
             onChange: (val) => {
-              enabled = Boolean(val);
-              saveEnabled(enabled);
+              blockPopup = Boolean(val);
+              saveBool(STORAGE_KEY_POPUP, blockPopup);
+              if (!patched) applyPatch();
+              notify();
+            },
+          })
+        ),
+        React.createElement(
+          PanelSectionRow,
+          null,
+          React.createElement(ToggleField, {
+            label: t.hideIconLabel,
+            description: t.hideIconDesc,
+            checked: hideIcon,
+            onChange: (val) => {
+              hideIcon = Boolean(val);
+              saveBool(STORAGE_KEY_ICON, hideIcon);
               if (!patched) applyPatch();
               notify();
             },
@@ -242,12 +333,12 @@
                 padding: "4px 0",
               },
             },
-            React.createElement("div", null, `${t.statusLabel}: ${statusText}`),
-            React.createElement("div", null, `${t.powerLabel}: ${acText}`),
+            React.createElement("div", null, t.statusLabel + t.colon + statusText),
+            React.createElement("div", null, t.powerLabel + t.colon + acText),
             React.createElement(
               "div",
               null,
-              `${t.blockedLabel}: ${blockedCount}${t.timesUnit}`
+              t.blockedLabel + t.colon + blockedCount + t.timesUnit
             )
           )
         )

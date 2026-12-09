@@ -16,11 +16,14 @@ The problem is how SteamOS handles it:
 
 ## What This Plugin Does
 
-- **In-memory interception only**: Hooks `window.SystemPowerStore.ShowConnectedSlowDetails()` at runtime. Never touches SteamOS system files or patches `sp.js`, so SteamOS / Steam Client updates won't break it.
+- **In-memory interception only**: Hooks `window.SystemPowerStore.ShowConnectedSlowDetails()` at runtime to block the modal dialog, and optionally overrides `window.SystemPowerStore.batteryState` so the yellow `!` next to the battery icon becomes the normal charging icon. Never touches SteamOS system files or patches `sp.js`, so SteamOS / Steam Client updates won't break it.
+- **Independent toggles**:
+  - **Disable Slow Charger popup** (on by default) — stops the blocking alert dialog.
+  - **Hide battery exclamation mark (`!`)** (optional toggle) — hides the slow-charger warning badge next to the battery in both the top status bar and Quick Access menu.
 - **Safe by design**: Does **not** modify `vpower`, battery percentage, charging ETA, low-battery warnings (`10% / 5% / 3%`), or critical-battery auto-shutdown.
-- **Quick Access toggle & counter**: Turn interception on or off anytime from the Decky Quick Access menu (persisted across reboots), with live power status and a session counter showing how many popups were blocked.
-- **Clean uninstall**: Toggling it off or uninstalling the plugin immediately restores the original Steam method with no restart required.
-- **Auto-localized UI**: Supports English, Traditional Chinese, and Simplified Chinese based on your Steam language.
+- **Quick Access status & counter**: Settings persist across reboots, with live raw power status and a session counter showing how many popups were blocked.
+- **Clean uninstall**: Toggling off or uninstalling the plugin immediately restores the original Steam methods with no restart required.
+- **Follows SteamOS system language**: Automatically adapts to English, Traditional Chinese, and Simplified Chinese (including live language switches).
 
 ## Installation
 
@@ -51,7 +54,7 @@ sudo systemctl restart plugin_loader
 
 In SteamOS Game Mode, Valve's `vpower` daemon writes the current adapter status (`Disconnected`, `Connected`, or `Connected slow`) to `/run/vpower/ac_status`. Whenever `eACState` transitions to `Connected slow` (`3`), `window.SystemPowerStore.OnBatteryStateChanged()` calls `this.ShowConnectedSlowDetails()` to open the alert modal.
 
-This plugin wraps `window.SystemPowerStore.ShowConnectedSlowDetails` with a reversible guard controlled by the Quick Access toggle, while leaving `OnBatteryLevelChange` (low-battery toasts) and `vpower` completely untouched.
+This plugin wraps `window.SystemPowerStore.ShowConnectedSlowDetails` to suppress the modal dialog, and when **Hide battery exclamation mark (`!`)** is enabled, maps `eACState: 3` → `2` inside the `batteryState` UI getter (used by top-bar `Battery` and Quick Access `BatteryLarge`). Because `OnBatteryStateChanged()` passes the raw `A.eACState` directly to `OnBatteryLevelChange`, low-battery toasts (`10% / 5% / 3%`) and `vpower` remain completely untouched.
 
 ## Note on Real Hardware Issues
 
