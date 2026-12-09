@@ -1,0 +1,9 @@
+{
+  "name": "No Slow Charger",
+  "author": "8eoyw",
+  "flags": [],
+  "publish": {
+    "tags": ["power", "battery", "charger", "utility"],
+    "description": "Suppresses the repetitive SteamOS 'Slow Charger' popup dialog when using a phone charger or power bank, without touching system files or low-battery warnings."
+  }
+}

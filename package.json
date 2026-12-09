@@ -1,0 +1,10 @@
+{
+  "name": "decky-no-slow-charger",
+  "version": "1.0.0",
+  "description": "Decky Loader plugin that silences the SteamOS Slow Charger popup dialog.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/8eoyw/decky-no-slow-charger.git"
+  }
+}
