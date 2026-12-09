@@ -21,7 +21,7 @@ The problem is how SteamOS handles it:
   - **Disable Slow Charger popup** (on by default) — stops the blocking alert dialog.
   - **Hide battery exclamation mark (`!`)** (optional toggle) — hides the slow-charger warning badge next to the battery in both the top status bar and Quick Access menu.
 - **Safe by design**: Does **not** modify `vpower`, battery percentage, charging ETA, low-battery warnings (`10% / 5% / 3%`), or critical-battery auto-shutdown.
-- **Quick Access status & counter**: Settings persist across reboots, with live raw power status and a session counter showing how many popups were blocked.
+- **Live USB-C PD readout & popup counter**: Shows the real-time negotiated PD contract directly from `steamdeck_hwmon` (e.g. `19.98W (9V / 2.22A)` or `40.5W (15V / 2.7A)` — polled only while the panel is open, zero background overhead), plus live raw power status and a session counter of blocked popups. Settings persist across reboots.
 - **Clean uninstall**: Toggling off or uninstalling the plugin immediately restores the original Steam methods with no restart required.
 - **Follows SteamOS system language**: Automatically adapts to English, Traditional Chinese, and Simplified Chinese (including live language switches).
 

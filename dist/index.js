@@ -18,6 +18,9 @@
       statusPaused: "Paused",
       statusWaiting: "Waiting for Steam power store...",
       powerLabel: "Power",
+      pdLabel: "PD negotiated",
+      pdLoading: "Reading...",
+      pdUnavailable: "Unavailable",
       acDisconnected: "On battery",
       acConnected: "Charging",
       acSlowBlocked: "Slow charger (popup blocked)",
@@ -38,6 +41,9 @@
       statusPaused: "已暫停攔截",
       statusWaiting: "等待系統電源模組載入...",
       powerLabel: "目前電源",
+      pdLabel: "PD 協商功率",
+      pdLoading: "讀取中...",
+      pdUnavailable: "不支援",
       acDisconnected: "未插電",
       acConnected: "正常充電",
       acSlowBlocked: "慢速充電（彈窗已攔截）",
@@ -58,6 +64,9 @@
       statusPaused: "已暂停拦截",
       statusWaiting: "等待系统电源模块加载...",
       powerLabel: "当前电源",
+      pdLabel: "PD 协商功率",
+      pdLoading: "读取中...",
+      pdUnavailable: "不支持",
       acDisconnected: "未插电",
       acConnected: "正常充电",
       acSlowBlocked: "慢速充电（弹窗已拦截）",
@@ -129,7 +138,24 @@
     }
   }
 
-  const index = DFL.definePlugin(() => {
+  function trimNum(n, digits) {
+    return Number(n || 0)
+      .toFixed(digits)
+      .replace(/(\.\d*?[1-9])0+$/, "$1")
+      .replace(/\.0+$/, "");
+  }
+
+  function formatPDInfo(pdInfo, t) {
+    if (!pdInfo) return t.pdLoading;
+    if (!pdInfo.supported) return t.pdUnavailable;
+    if (!pdInfo.online) return t.acDisconnected;
+    const w = trimNum(pdInfo.watts, 2);
+    const v = trimNum(pdInfo.voltage_v, 2);
+    const a = trimNum(pdInfo.current_a, 2);
+    return `${w}W (${v}V / ${a}A)`;
+  }
+
+  const index = DFL.definePlugin((serverApi) => {
     const { PanelSection, PanelSectionRow, ToggleField, quickAccessMenuClasses } = DFL;
 
     let blockPopup = loadBool(STORAGE_KEY_POPUP, true);
@@ -248,10 +274,28 @@
 
     const Content = () => {
       const [, setTick] = React.useState(0);
+      const [pdInfo, setPdInfo] = React.useState(null);
 
       React.useEffect(() => {
+        let alive = true;
         const refresh = () => setTick((n) => n + 1);
+        const fetchPD = async () => {
+          if (!serverApi || typeof serverApi.callPluginMethod !== "function") {
+            return;
+          }
+          try {
+            const res = await serverApi.callPluginMethod("get_pd_info", {});
+            if (alive && res && res.success && res.result) {
+              setPdInfo(res.result);
+            }
+          } catch {
+            // ignore transient RPC errors
+          }
+        };
+
         listeners.add(refresh);
+        fetchPD();
+
         let locUnreg = null;
         try {
           const cbk =
@@ -263,8 +307,14 @@
         } catch {
           // ignore if LocalizationManager callback API differs
         }
-        const timer = window.setInterval(refresh, 2000);
+
+        const timer = window.setInterval(() => {
+          refresh();
+          fetchPD();
+        }, 2000);
+
         return () => {
+          alive = false;
           listeners.delete(refresh);
           window.clearInterval(timer);
           if (locUnreg && typeof locUnreg.Unregister === "function") {
@@ -281,6 +331,7 @@
       const store = window.SystemPowerStore;
       const rawACState = store ? store.m_eACState : undefined;
       const acText = formatACState(rawACState, blockPopup, t);
+      const pdText = formatPDInfo(pdInfo, t);
       const statusText = patched
         ? blockPopup || hideIcon
           ? t.statusActive
@@ -335,6 +386,7 @@
             },
             React.createElement("div", null, t.statusLabel + t.colon + statusText),
             React.createElement("div", null, t.powerLabel + t.colon + acText),
+            React.createElement("div", null, t.pdLabel + t.colon + pdText),
             React.createElement(
               "div",
               null,
